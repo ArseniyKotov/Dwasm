@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Play DOOM in your browser using WebAssembly. Experience the classic first-person shooter with modern web technology.">
+  <meta name="keywords" content="DOOM, WebAssembly, browser game, FPS, retro gaming">
+  <meta name="author" content="Doom Browser Player">
+  
+  <!-- Open Graph / Social Media -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="DOOM Browser Player">
+  <meta property="og:description" content="Play DOOM in your browser with WebAssembly">
+  <meta property="og:image" content="/assets/og-image.jpg">
+  
+  <!-- Favicon -->
+  <link rel="icon" type="image/x-icon" href="/assets/icons/favicon.ico">
+  
+  <title>DOOM Browser Player - Play DOOM in Your Browser</title>
+  
+  <!-- Preconnect to improve performance -->
+  <link rel="preconnect" href="https://distro.ibiblio.org">
+  <link rel="preconnect" href="https://github.com">
+</head>
+<body>
+  <!-- Application containers will be injected here by JavaScript -->
+  <noscript>
+    <div style="text-align: center; padding: 50px; color: #ff3030; background: #0a0a0a; font-family: Arial, sans-serif;">
+      <h1>JavaScript Required</h1>
+      <p>This application requires JavaScript to run. Please enable JavaScript in your browser settings.</p>
+    </div>
+  </noscript>
+  
+  <!-- Main application script -->
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

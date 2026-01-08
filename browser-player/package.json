@@ -1,0 +1,26 @@
+{
+  "name": "doom-browser-player",
+  "version": "1.0.0",
+  "description": "A modern web application for playing DOOM in the browser using Dwasm",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "typescript": "^5.3.3",
+    "vite": "^5.0.11"
+  },
+  "keywords": [
+    "doom",
+    "webassembly",
+    "game",
+    "browser"
+  ],
+  "author": "",
+  "license": "GPL-2.0"
+}
