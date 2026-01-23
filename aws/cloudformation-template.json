@@ -1,0 +1,396 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "CloudFront distribution for Dwasm with S3 origin and proper WebAssembly MIME types",
+  "Parameters": {
+    "DomainName": {
+      "Type": "String",
+      "Description": "Custom domain name for the distribution (optional)",
+      "Default": ""
+    },
+    "ACMCertificateArn": {
+      "Type": "String",
+      "Description": "ARN of ACM certificate for custom domain (optional)",
+      "Default": ""
+    }
+  },
+  "Conditions": {
+    "HasCustomDomain": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "DomainName"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "S3Bucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {
+          "Fn::Sub": "dwasm-${AWS::AccountId}-${AWS::Region}"
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "CorsConfiguration": {
+          "CorsRules": [
+            {
+              "AllowedOrigins": ["*"],
+              "AllowedMethods": ["GET", "HEAD"],
+              "AllowedHeaders": ["*"],
+              "MaxAge": 3600
+            }
+          ]
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "DeleteOldVersions",
+              "Status": "Enabled",
+              "NoncurrentVersionExpirationInDays": 30
+            }
+          ]
+        }
+      }
+    },
+    "S3BucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "S3Bucket"
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com"
+              },
+              "Action": "s3:GetObject",
+              "Resource": {
+                "Fn::Sub": "${S3Bucket.Arn}/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Sub": "arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "CloudFrontOriginAccessControl": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": {
+            "Fn::Sub": "dwasm-oac-${AWS::StackName}"
+          },
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4"
+        }
+      }
+    },
+    "CloudFrontDistribution": {
+      "Type": "AWS::CloudFront::Distribution",
+      "Properties": {
+        "DistributionConfig": {
+          "Enabled": true,
+          "Comment": "Dwasm WebAssembly Application",
+          "DefaultRootObject": "index.html",
+          "Aliases": {
+            "Fn::If": [
+              "HasCustomDomain",
+              [
+                {
+                  "Ref": "DomainName"
+                }
+              ],
+              {
+                "Ref": "AWS::NoValue"
+              }
+            ]
+          },
+          "ViewerCertificate": {
+            "Fn::If": [
+              "HasCustomDomain",
+              {
+                "AcmCertificateArn": {
+                  "Ref": "ACMCertificateArn"
+                },
+                "SslSupportMethod": "sni-only",
+                "MinimumProtocolVersion": "TLSv1.2_2021"
+              },
+              {
+                "CloudFrontDefaultCertificate": true
+              }
+            ]
+          },
+          "Origins": [
+            {
+              "Id": "S3Origin",
+              "DomainName": {
+                "Fn::GetAtt": ["S3Bucket", "RegionalDomainName"]
+              },
+              "OriginAccessControlId": {
+                "Ref": "CloudFrontOriginAccessControl"
+              },
+              "S3OriginConfig": {}
+            }
+          ],
+          "DefaultCacheBehavior": {
+            "TargetOriginId": "S3Origin",
+            "ViewerProtocolPolicy": "redirect-to-https",
+            "AllowedMethods": ["GET", "HEAD", "OPTIONS"],
+            "CachedMethods": ["GET", "HEAD", "OPTIONS"],
+            "Compress": true,
+            "CachePolicyId": {
+              "Ref": "CachePolicy"
+            },
+            "ResponseHeadersPolicyId": {
+              "Ref": "ResponseHeadersPolicy"
+            }
+          },
+          "CacheBehaviors": [
+            {
+              "PathPattern": "*.wasm",
+              "TargetOriginId": "S3Origin",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": ["GET", "HEAD", "OPTIONS"],
+              "CachedMethods": ["GET", "HEAD", "OPTIONS"],
+              "Compress": true,
+              "CachePolicyId": {
+                "Ref": "WasmCachePolicy"
+              },
+              "ResponseHeadersPolicyId": {
+                "Ref": "WasmResponseHeadersPolicy"
+              }
+            },
+            {
+              "PathPattern": "*.js",
+              "TargetOriginId": "S3Origin",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": ["GET", "HEAD", "OPTIONS"],
+              "CachedMethods": ["GET", "HEAD", "OPTIONS"],
+              "Compress": true,
+              "CachePolicyId": {
+                "Ref": "WasmCachePolicy"
+              },
+              "ResponseHeadersPolicyId": {
+                "Ref": "ResponseHeadersPolicy"
+              }
+            },
+            {
+              "PathPattern": "*.data",
+              "TargetOriginId": "S3Origin",
+              "ViewerProtocolPolicy": "redirect-to-https",
+              "AllowedMethods": ["GET", "HEAD", "OPTIONS"],
+              "CachedMethods": ["GET", "HEAD", "OPTIONS"],
+              "Compress": true,
+              "CachePolicyId": {
+                "Ref": "WasmCachePolicy"
+              },
+              "ResponseHeadersPolicyId": {
+                "Ref": "ResponseHeadersPolicy"
+              }
+            }
+          ],
+          "CustomErrorResponses": [
+            {
+              "ErrorCode": 404,
+              "ResponseCode": 200,
+              "ResponsePagePath": "/index.html"
+            }
+          ],
+          "PriceClass": "PriceClass_100"
+        }
+      }
+    },
+    "CachePolicy": {
+      "Type": "AWS::CloudFront::CachePolicy",
+      "Properties": {
+        "CachePolicyConfig": {
+          "Name": {
+            "Fn::Sub": "dwasm-default-${AWS::StackName}"
+          },
+          "DefaultTTL": 0,
+          "MaxTTL": 86400,
+          "MinTTL": 0,
+          "ParametersInCacheKeyAndForwardedToOrigin": {
+            "EnableAcceptEncodingGzip": true,
+            "EnableAcceptEncodingBrotli": true,
+            "CookiesConfig": {
+              "CookieBehavior": "none"
+            },
+            "HeadersConfig": {
+              "HeaderBehavior": "none"
+            },
+            "QueryStringsConfig": {
+              "QueryStringBehavior": "all"
+            }
+          }
+        }
+      }
+    },
+    "WasmCachePolicy": {
+      "Type": "AWS::CloudFront::CachePolicy",
+      "Properties": {
+        "CachePolicyConfig": {
+          "Name": {
+            "Fn::Sub": "dwasm-immutable-${AWS::StackName}"
+          },
+          "DefaultTTL": 31536000,
+          "MaxTTL": 31536000,
+          "MinTTL": 31536000,
+          "ParametersInCacheKeyAndForwardedToOrigin": {
+            "EnableAcceptEncodingGzip": true,
+            "EnableAcceptEncodingBrotli": true,
+            "CookiesConfig": {
+              "CookieBehavior": "none"
+            },
+            "HeadersConfig": {
+              "HeaderBehavior": "none"
+            },
+            "QueryStringsConfig": {
+              "QueryStringBehavior": "none"
+            }
+          }
+        }
+      }
+    },
+    "ResponseHeadersPolicy": {
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Name": {
+            "Fn::Sub": "dwasm-security-${AWS::StackName}"
+          },
+          "SecurityHeadersConfig": {
+            "StrictTransportSecurity": {
+              "AccessControlMaxAgeSec": 31536000,
+              "IncludeSubdomains": true,
+              "Override": true
+            },
+            "ContentTypeOptions": {
+              "Override": true
+            },
+            "FrameOptions": {
+              "FrameOption": "DENY",
+              "Override": true
+            },
+            "XSSProtection": {
+              "ModeBlock": true,
+              "Protection": true,
+              "Override": true
+            },
+            "ReferrerPolicy": {
+              "ReferrerPolicy": "strict-origin-when-cross-origin",
+              "Override": true
+            }
+          },
+          "CorsConfig": {
+            "AccessControlAllowOrigins": {
+              "Items": ["*"]
+            },
+            "AccessControlAllowMethods": {
+              "Items": ["GET", "HEAD", "OPTIONS"]
+            },
+            "AccessControlAllowHeaders": {
+              "Items": ["*"]
+            },
+            "AccessControlMaxAgeSec": 3600,
+            "OriginOverride": false
+          }
+        }
+      }
+    },
+    "WasmResponseHeadersPolicy": {
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Name": {
+            "Fn::Sub": "dwasm-wasm-${AWS::StackName}"
+          },
+          "CustomHeadersConfig": {
+            "Items": [
+              {
+                "Header": "Content-Type",
+                "Value": "application/wasm",
+                "Override": true
+              }
+            ]
+          },
+          "SecurityHeadersConfig": {
+            "StrictTransportSecurity": {
+              "AccessControlMaxAgeSec": 31536000,
+              "IncludeSubdomains": true,
+              "Override": true
+            }
+          },
+          "CorsConfig": {
+            "AccessControlAllowOrigins": {
+              "Items": ["*"]
+            },
+            "AccessControlAllowMethods": {
+              "Items": ["GET", "HEAD", "OPTIONS"]
+            },
+            "AccessControlAllowHeaders": {
+              "Items": ["*"]
+            },
+            "AccessControlMaxAgeSec": 3600,
+            "OriginOverride": false
+          }
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "BucketName": {
+      "Description": "S3 bucket name",
+      "Value": {
+        "Ref": "S3Bucket"
+      }
+    },
+    "DistributionId": {
+      "Description": "CloudFront distribution ID",
+      "Value": {
+        "Ref": "CloudFrontDistribution"
+      }
+    },
+    "DistributionDomainName": {
+      "Description": "CloudFront distribution domain name",
+      "Value": {
+        "Fn::GetAtt": ["CloudFrontDistribution", "DomainName"]
+      }
+    },
+    "URL": {
+      "Description": "Website URL",
+      "Value": {
+        "Fn::If": [
+          "HasCustomDomain",
+          {
+            "Fn::Sub": "https://${DomainName}"
+          },
+          {
+            "Fn::Sub": "https://${CloudFrontDistribution.DomainName}"
+          }
+        ]
+      }
+    }
+  }
+}

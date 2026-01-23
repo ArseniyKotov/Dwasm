@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # Build service for compiling Dwasm to WebAssembly
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      cache_from:
+        - dwasm-builder:latest
+    image: dwasm-builder:latest
+    container_name: dwasm-builder
+    volumes:
+      - .:/workspace
+      - build-cache:/workspace/build
+      - native-build-cache:/workspace/build_native
+    environment:
+      - BUILD_TYPE=${BUILD_TYPE:-Release}
+      - ENABLE_GL4ES=${ENABLE_GL4ES:-ON}
+      - GL4ES_PATH=/opt/gl4es/build
+    working_dir: /workspace
+    command: /bin/bash -c "echo 'Builder ready. Run: docker-compose run builder /workspace/scripts/build-wasm.sh'"
+
+  # Development server for testing built files
+  dev-server:
+    image: node:20-slim
+    container_name: dwasm-dev-server
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./dist:/app
+    working_dir: /app
+    command: npx serve -l 8080 -n
+    depends_on:
+      - builder
+
+  # Optimization service for asset processing
+  optimizer:
+    image: node:20-slim
+    container_name: dwasm-optimizer
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    environment:
+      - DIST_DIR=/workspace/dist
+      - GZIP_LEVEL=${GZIP_LEVEL:-9}
+      - BROTLI_QUALITY=${BROTLI_QUALITY:-11}
+    command: /bin/bash -c "apt-get update && apt-get install -y brotli optipng jpegoptim && npm install -g terser html-minifier-terser && /workspace/scripts/optimize-assets.sh"
+
+volumes:
+  build-cache:
+    driver: local
+  native-build-cache:
+    driver: local
+
+networks:
+  default:
+    name: dwasm-network

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>404 - Page Not Found | Dwasm</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+        color: #ffffff;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .container {
+        text-align: center;
+        max-width: 600px;
+      }
+
+      .error-code {
+        font-size: 120px;
+        font-weight: bold;
+        color: #ff6b6b;
+        text-shadow: 0 0 20px rgba(255, 107, 107, 0.5);
+        margin-bottom: 20px;
+        line-height: 1;
+      }
+
+      h1 {
+        font-size: 32px;
+        margin-bottom: 15px;
+        color: #ffffff;
+      }
+
+      p {
+        font-size: 18px;
+        line-height: 1.6;
+        color: #b0b0b0;
+        margin-bottom: 30px;
+      }
+
+      .button-group {
+        display: flex;
+        gap: 15px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+
+      .button {
+        display: inline-block;
+        padding: 12px 30px;
+        background: #ff6b6b;
+        color: #ffffff;
+        text-decoration: none;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        border: 2px solid #ff6b6b;
+      }
+
+      .button:hover {
+        background: transparent;
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(255, 107, 107, 0.3);
+      }
+
+      .button-secondary {
+        background: transparent;
+        border: 2px solid #ffffff;
+      }
+
+      .button-secondary:hover {
+        background: #ffffff;
+        color: #1a1a1a;
+      }
+
+      .info {
+        margin-top: 40px;
+        padding-top: 30px;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .info p {
+        font-size: 14px;
+        color: #808080;
+        margin-bottom: 10px;
+      }
+
+      .error-details {
+        font-family: 'Courier New', monospace;
+        font-size: 12px;
+        color: #606060;
+        margin-top: 20px;
+      }
+
+      @media (max-width: 600px) {
+        .error-code {
+          font-size: 80px;
+        }
+
+        h1 {
+          font-size: 24px;
+        }
+
+        p {
+          font-size: 16px;
+        }
+
+        .button-group {
+          flex-direction: column;
+        }
+
+        .button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="error-code">404</div>
+      <h1>Page Not Found</h1>
+      <p>
+        The page you're looking for doesn't exist or has been moved.
+        Don't worry, you can still play DOOM!
+      </p>
+
+      <div class="button-group">
+        <a href="/" class="button">Go to Home</a>
+        <a href="javascript:history.back()" class="button button-secondary">Go Back</a>
+      </div>
+
+      <div class="info">
+        <p>Need help? Check out our documentation:</p>
+        <div class="button-group">
+          <a href="/docs/USER-GUIDE.md" class="button button-secondary" style="padding: 8px 20px; font-size: 14px;">User Guide</a>
+          <a href="/docs/TROUBLESHOOTING.md" class="button button-secondary" style="padding: 8px 20px; font-size: 14px;">Troubleshooting</a>
+        </div>
+      </div>
+
+      <div class="error-details">
+        <p>Error 404 - Not Found</p>
+        <p id="current-path"></p>
+      </div>
+    </div>
+
+    <script>
+      // Display current path
+      document.getElementById('current-path').textContent = 'Path: ' + window.location.pathname;
+
+      // Log 404 error to analytics if available
+      if (typeof gtag !== 'undefined') {
+        gtag('event', 'exception', {
+          description: '404 - Page Not Found: ' + window.location.pathname,
+          fatal: false,
+        });
+      }
+    </script>
+  </body>
+</html>

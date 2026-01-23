@@ -1,0 +1,294 @@
+name: Build and Deploy Dwasm
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '20'
+  ENABLE_GL4ES: 'ON'
+  BUILD_TYPE: 'Release'
+
+jobs:
+  build:
+    name: Build WebAssembly
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      
+      - name: Cache Docker layers
+        uses: actions/cache@v4
+        with:
+          path: /tmp/.buildx-cache
+          key: ${{ runner.os }}-buildx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-buildx-
+      
+      - name: Build Docker image
+        run: |
+          docker build \
+            --cache-from type=local,src=/tmp/.buildx-cache \
+            --cache-to type=local,dest=/tmp/.buildx-cache-new,mode=max \
+            -t dwasm-builder:latest \
+            -f Dockerfile .
+      
+      # Temp fix for cache bloat
+      - name: Move cache
+        run: |
+          rm -rf /tmp/.buildx-cache
+          mv /tmp/.buildx-cache-new /tmp/.buildx-cache
+      
+      - name: Run build script in Docker
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace \
+            -e BUILD_TYPE=${{ env.BUILD_TYPE }} \
+            -e ENABLE_GL4ES=${{ env.ENABLE_GL4ES }} \
+            dwasm-builder:latest \
+            /workspace/scripts/build-wasm.sh
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      
+      - name: Install optimization tools
+        run: |
+          npm install -g terser html-minifier-terser
+          sudo apt-get update
+          sudo apt-get install -y brotli optipng jpegoptim
+      
+      - name: Optimize assets
+        run: |
+          chmod +x scripts/optimize-assets.sh
+          scripts/optimize-assets.sh
+      
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dwasm-build-${{ github.sha }}
+          path: |
+            dist/**/*
+            !dist/**/*.map
+          retention-days: 30
+      
+      - name: Generate build report
+        run: |
+          echo "## Build Report" > build-report.md
+          echo "" >> build-report.md
+          echo "**Commit:** ${{ github.sha }}" >> build-report.md
+          echo "**Branch:** ${{ github.ref_name }}" >> build-report.md
+          echo "**Build Type:** ${{ env.BUILD_TYPE }}" >> build-report.md
+          echo "**GL4ES:** ${{ env.ENABLE_GL4ES }}" >> build-report.md
+          echo "" >> build-report.md
+          echo "### Build Artifacts" >> build-report.md
+          echo "\`\`\`" >> build-report.md
+          ls -lh dist/ >> build-report.md
+          echo "\`\`\`" >> build-report.md
+          echo "" >> build-report.md
+          echo "### Asset Sizes" >> build-report.md
+          echo "\`\`\`" >> build-report.md
+          find dist/ -type f -name "*.wasm" -o -name "*.js" -o -name "*.data" | while read file; do
+            size=$(du -h "$file" | cut -f1)
+            echo "$file: $size" >> build-report.md
+          done
+          echo "\`\`\`" >> build-report.md
+      
+      - name: Comment build report on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('build-report.md', 'utf8');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: report
+            });
+
+  test:
+    name: Test Build
+    needs: build
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dwasm-build-${{ github.sha }}
+          path: dist
+      
+      - name: Verify build outputs
+        run: |
+          echo "Verifying required files exist..."
+          required_files="index.html index.js index.wasm index.data"
+          
+          for file in $required_files; do
+            if [ -f "dist/$file" ]; then
+              echo "✓ $file exists"
+            else
+              echo "✗ $file missing"
+              exit 1
+            fi
+          done
+          
+          echo "All required files present!"
+      
+      - name: Verify compressed files
+        run: |
+          echo "Verifying compressed versions..."
+          
+          if [ -f "dist/index.wasm.gz" ]; then
+            echo "✓ Gzip compression present"
+          else
+            echo "✗ Gzip compression missing"
+            exit 1
+          fi
+          
+          if [ -f "dist/index.wasm.br" ]; then
+            echo "✓ Brotli compression present"
+          else
+            echo "✗ Brotli compression missing"
+            exit 1
+          fi
+      
+      - name: Check file sizes
+        run: |
+          echo "Checking file sizes..."
+          
+          wasm_size=$(stat -c%s "dist/index.wasm")
+          wasm_gz_size=$(stat -c%s "dist/index.wasm.gz")
+          wasm_br_size=$(stat -c%s "dist/index.wasm.br")
+          
+          echo "WASM size: $wasm_size bytes"
+          echo "WASM gzip: $wasm_gz_size bytes"
+          echo "WASM brotli: $wasm_br_size bytes"
+          
+          # Verify compression is working (compressed should be smaller)
+          if [ $wasm_gz_size -ge $wasm_size ]; then
+            echo "Warning: Gzip compression not effective"
+          fi
+          
+          if [ $wasm_br_size -ge $wasm_size ]; then
+            echo "Warning: Brotli compression not effective"
+          fi
+
+  deploy-staging:
+    name: Deploy to Staging
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop' || github.event_name == 'pull_request'
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.url }}
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dwasm-build-${{ github.sha }}
+          path: dist
+      
+      - name: Deploy to staging
+        id: deploy
+        run: |
+          echo "Deploying to staging environment..."
+          # This is a placeholder - integrate with your hosting provider
+          # Examples: Netlify, Vercel, AWS Amplify, GitHub Pages
+          echo "url=https://staging.dwasm.example.com" >> $GITHUB_OUTPUT
+      
+      - name: Comment deployment URL on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '🚀 Deployed to staging: ${{ steps.deploy.outputs.url }}'
+            });
+
+  deploy-production:
+    name: Deploy to Production
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dwasm-build-${{ github.sha }}
+          path: dist
+      
+      - name: Deploy to production
+        id: deploy
+        run: |
+          echo "Deploying to production environment..."
+          # This is a placeholder - integrate with your hosting provider
+          echo "url=https://dwasm.example.com" >> $GITHUB_OUTPUT
+      
+      - name: Create deployment tag
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git tag -a "deploy-$(date +%Y%m%d-%H%M%S)" -m "Production deployment"
+          git push origin --tags
+      
+      - name: Create GitHub Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: deploy-${{ github.sha }}
+          release_name: Production Deployment ${{ github.sha }}
+          body: |
+            Automated production deployment
+            
+            **Commit:** ${{ github.sha }}
+            **Deployment URL:** ${{ steps.deploy.outputs.url }}
+          draft: false
+          prerelease: false
+
+  notify-failure:
+    name: Notify on Failure
+    needs: [build, test, deploy-staging, deploy-production]
+    runs-on: ubuntu-latest
+    if: failure()
+    
+    steps:
+      - name: Send failure notification
+        run: |
+          echo "Build or deployment failed!"
+          echo "Workflow: ${{ github.workflow }}"
+          echo "Run ID: ${{ github.run_id }}"
+          echo "Commit: ${{ github.sha }}"
+          # Add notification integration here (Slack, Discord, email, etc.)

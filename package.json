@@ -1,0 +1,29 @@
+{
+  "name": "dwasm-platform",
+  "version": "5.0.0",
+  "description": "Dwasm - DOOM WebAssembly Port with Web Hosting Platform",
+  "scripts": {
+    "build": "./scripts/build-wasm.sh && ./scripts/optimize-assets.sh",
+    "build:production": "NODE_ENV=production npm run build",
+    "optimize": "./scripts/optimize-assets.sh",
+    "serve": "npx serve dist -l 8080",
+    "test": "npm run test:files && npm run test:compression",
+    "test:files": "node scripts/test-build.js",
+    "test:compression": "node scripts/test-compression.js",
+    "deploy:netlify": "netlify deploy --prod --dir=dist",
+    "deploy:vercel": "vercel --prod",
+    "deploy:aws": "./scripts/deploy-aws.sh",
+    "deploy:preview": "netlify deploy --dir=dist",
+    "validate": "npm run test && cd web && npm run validate",
+    "clean": "rm -rf dist build build_native web/dist"
+  },
+  "devDependencies": {
+    "terser": "^5.31.0",
+    "html-minifier-terser": "^7.2.0",
+    "esbuild": "^0.20.0",
+    "serve": "^14.2.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
