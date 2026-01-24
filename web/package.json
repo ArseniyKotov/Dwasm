@@ -1,0 +1,50 @@
+{
+  "name": "dwasm-web-platform",
+  "version": "5.0.0",
+  "description": "Dwasm Web Hosting Platform - Phase 5: Deployment and Launch",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "build:production": "NODE_ENV=production npm run build",
+    "preview": "vite preview",
+    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+    "type-check": "tsc --noEmit",
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest --coverage",
+    "test:unit": "vitest run --reporter=verbose",
+    "test:watch": "vitest watch",
+    "analyze": "vite-bundle-visualizer",
+    "clean": "rm -rf dist node_modules/.vite",
+    "validate": "npm run type-check && npm run lint && npm run test:unit"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "idb": "^8.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.1.5",
+    "@testing-library/react": "^14.1.2",
+    "@testing-library/user-event": "^14.5.1",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@vitejs/plugin-react": "^4.0.0",
+    "@vitest/ui": "^1.1.0",
+    "eslint": "^8.45.0",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "eslint-plugin-react-refresh": "^0.4.3",
+    "fake-indexeddb": "^5.0.2",
+    "happy-dom": "^12.10.3",
+    "typescript": "^5.0.2",
+    "vite": "^5.0.0",
+    "vitest": "^1.1.0",
+    "@vitest/coverage-v8": "^1.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

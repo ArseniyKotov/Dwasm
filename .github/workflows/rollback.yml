@@ -1,0 +1,99 @@
+name: Rollback Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to rollback'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      deployment_id:
+        description: 'Deployment ID or tag to rollback to (leave empty for previous)'
+        required: false
+        type: string
+
+jobs:
+  rollback:
+    name: Rollback ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Fetch all history for tags
+      
+      - name: Determine rollback target
+        id: target
+        run: |
+          if [ -n "${{ inputs.deployment_id }}" ]; then
+            echo "target=${{ inputs.deployment_id }}" >> $GITHUB_OUTPUT
+          else
+            # Get the previous deployment tag
+            latest_tag=$(git tag -l "deploy-*" --sort=-v:refname | head -n 2 | tail -n 1)
+            echo "target=$latest_tag" >> $GITHUB_OUTPUT
+          fi
+          
+          echo "Rolling back to: $(cat $GITHUB_OUTPUT)"
+      
+      - name: Checkout rollback target
+        run: |
+          git checkout ${{ steps.target.outputs.target }}
+      
+      - name: Download previous build artifacts
+        run: |
+          # Try to find artifacts from the target deployment
+          echo "Attempting to download artifacts from ${{ steps.target.outputs.target }}"
+          
+          # This is a placeholder - implement based on your artifact storage
+          # Options:
+          # 1. GitHub releases
+          # 2. S3 bucket
+          # 3. Artifact registry
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      
+      - name: Verify rollback artifacts
+        run: |
+          if [ ! -d "dist" ]; then
+            echo "Error: Distribution directory not found"
+            exit 1
+          fi
+          
+          required_files="index.html index.js index.wasm index.data"
+          for file in $required_files; do
+            if [ ! -f "dist/$file" ]; then
+              echo "Error: Required file missing: $file"
+              exit 1
+            fi
+          done
+          
+          echo "Rollback artifacts verified"
+      
+      - name: Deploy to ${{ inputs.environment }}
+        run: |
+          echo "Deploying rollback to ${{ inputs.environment }}"
+          # Add deployment logic based on your hosting provider
+      
+      - name: Create rollback record
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.repos.createCommitComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              commit_sha: context.sha,
+              body: `🔄 Rollback performed\n\n**Environment:** ${{ inputs.environment }}\n**Target:** ${{ steps.target.outputs.target }}\n**Triggered by:** @${context.actor}`
+            });
+      
+      - name: Notify rollback
+        run: |
+          echo "✓ Rollback to ${{ steps.target.outputs.target }} completed for ${{ inputs.environment }}"
+          # Add notification integration here

@@ -1,0 +1,164 @@
+name: Health Check
+
+on:
+  schedule:
+    # Run every 15 minutes
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+env:
+  STAGING_URL: 'https://staging.dwasm.example.com'
+  PRODUCTION_URL: 'https://dwasm.example.com'
+
+jobs:
+  health-check:
+    name: Check Deployment Health
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Check staging environment
+        id: staging
+        continue-on-error: true
+        run: |
+          echo "Checking staging environment..."
+          
+          # Check if site is reachable
+          status_code=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.STAGING_URL }})
+          echo "status_code=$status_code" >> $GITHUB_OUTPUT
+          
+          if [ "$status_code" != "200" ]; then
+            echo "❌ Staging health check failed: HTTP $status_code"
+            exit 1
+          fi
+          
+          # Check if WebAssembly file is accessible
+          wasm_status=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.STAGING_URL }}/index.wasm)
+          echo "wasm_status=$wasm_status" >> $GITHUB_OUTPUT
+          
+          if [ "$wasm_status" != "200" ]; then
+            echo "❌ WebAssembly file not accessible: HTTP $wasm_status"
+            exit 1
+          fi
+          
+          # Check content type
+          content_type=$(curl -s -I ${{ env.STAGING_URL }}/index.wasm | grep -i "content-type" | cut -d' ' -f2 | tr -d '\r')
+          echo "content_type=$content_type" >> $GITHUB_OUTPUT
+          
+          if [[ "$content_type" != *"application/wasm"* ]]; then
+            echo "⚠️ Warning: Incorrect MIME type for .wasm: $content_type"
+          fi
+          
+          echo "✅ Staging health check passed"
+      
+      - name: Check production environment
+        id: production
+        continue-on-error: true
+        run: |
+          echo "Checking production environment..."
+          
+          # Check if site is reachable
+          status_code=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.PRODUCTION_URL }})
+          echo "status_code=$status_code" >> $GITHUB_OUTPUT
+          
+          if [ "$status_code" != "200" ]; then
+            echo "❌ Production health check failed: HTTP $status_code"
+            exit 1
+          fi
+          
+          # Check if WebAssembly file is accessible
+          wasm_status=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.PRODUCTION_URL }}/index.wasm)
+          echo "wasm_status=$wasm_status" >> $GITHUB_OUTPUT
+          
+          if [ "$wasm_status" != "200" ]; then
+            echo "❌ WebAssembly file not accessible: HTTP $wasm_status"
+            exit 1
+          fi
+          
+          # Check compression
+          encoding=$(curl -s -I ${{ env.PRODUCTION_URL }}/index.wasm | grep -i "content-encoding" | cut -d' ' -f2 | tr -d '\r')
+          echo "encoding=$encoding" >> $GITHUB_OUTPUT
+          
+          if [ -z "$encoding" ]; then
+            echo "⚠️ Warning: No compression detected"
+          else
+            echo "✅ Compression: $encoding"
+          fi
+          
+          # Check cache headers
+          cache_control=$(curl -s -I ${{ env.PRODUCTION_URL }}/index.wasm | grep -i "cache-control" | cut -d' ' -f2- | tr -d '\r')
+          echo "cache_control=$cache_control" >> $GITHUB_OUTPUT
+          
+          echo "✅ Production health check passed"
+      
+      - name: Performance check
+        id: performance
+        continue-on-error: true
+        run: |
+          echo "Running performance checks..."
+          
+          # Measure response time
+          response_time=$(curl -s -o /dev/null -w "%{time_total}" ${{ env.PRODUCTION_URL }})
+          echo "response_time=$response_time" >> $GITHUB_OUTPUT
+          
+          echo "Response time: ${response_time}s"
+          
+          # Check if response time is acceptable (< 3 seconds)
+          if (( $(echo "$response_time > 3.0" | bc -l) )); then
+            echo "⚠️ Warning: Slow response time: ${response_time}s"
+          fi
+      
+      - name: Create health check summary
+        if: always()
+        run: |
+          echo "## Health Check Summary" > health-summary.md
+          echo "" >> health-summary.md
+          echo "**Time:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> health-summary.md
+          echo "" >> health-summary.md
+          
+          echo "### Staging Environment" >> health-summary.md
+          if [ "${{ steps.staging.outcome }}" == "success" ]; then
+            echo "✅ Status: Healthy" >> health-summary.md
+            echo "- HTTP Status: ${{ steps.staging.outputs.status_code }}" >> health-summary.md
+            echo "- WASM Status: ${{ steps.staging.outputs.wasm_status }}" >> health-summary.md
+            echo "- Content Type: ${{ steps.staging.outputs.content_type }}" >> health-summary.md
+          else
+            echo "❌ Status: Unhealthy" >> health-summary.md
+          fi
+          echo "" >> health-summary.md
+          
+          echo "### Production Environment" >> health-summary.md
+          if [ "${{ steps.production.outcome }}" == "success" ]; then
+            echo "✅ Status: Healthy" >> health-summary.md
+            echo "- HTTP Status: ${{ steps.production.outputs.status_code }}" >> health-summary.md
+            echo "- WASM Status: ${{ steps.production.outputs.wasm_status }}" >> health-summary.md
+            echo "- Compression: ${{ steps.production.outputs.encoding }}" >> health-summary.md
+            echo "- Cache Control: ${{ steps.production.outputs.cache_control }}" >> health-summary.md
+            echo "- Response Time: ${{ steps.performance.outputs.response_time }}s" >> health-summary.md
+          else
+            echo "❌ Status: Unhealthy" >> health-summary.md
+          fi
+          
+          cat health-summary.md
+      
+      - name: Notify on failure
+        if: steps.staging.outcome == 'failure' || steps.production.outcome == 'failure'
+        run: |
+          echo "🚨 Health check failed!"
+          echo "Staging: ${{ steps.staging.outcome }}"
+          echo "Production: ${{ steps.production.outcome }}"
+          
+          # Add notification integration here (Slack, Discord, PagerDuty, etc.)
+          
+          # Example: Create GitHub issue
+          # gh issue create \
+          #   --title "Health Check Failed: $(date -u '+%Y-%m-%d %H:%M UTC')" \
+          #   --body "$(cat health-summary.md)" \
+          #   --label "incident,health-check"
+      
+      - name: Upload health report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-check-${{ github.run_id }}
+          path: health-summary.md
+          retention-days: 30
