@@ -25,14 +25,13 @@ WORKDIR /opt
 RUN git clone --depth 1 https://github.com/ptitSeb/gl4es.git
 WORKDIR /opt/gl4es
 RUN mkdir build && cd build && \
-    export EMSDK=/opt/emsdk && \
-    . /opt/emsdk/emsdk_env.sh && \
+    bash -c 'source /opt/emsdk/emsdk_env.sh && \
     emcmake cmake .. \
         -DCMAKE_BUILD_TYPE=Release \
         -DNOX11=ON \
         -DNOEGL=ON \
         -DSTATICLIB=ON && \
-    emmake make -j$(nproc)
+    emmake make -j$(nproc)'
 
 # Stage 2: Main build environment
 FROM debian:bookworm-slim
