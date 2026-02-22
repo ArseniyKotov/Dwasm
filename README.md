@@ -1,11 +1,21 @@
 Dwasm
 =====
 
-This is an unofficial WebAssembly port of the engine behind the famous 3D first-person shooter *DOOM*.
+An unofficial WebAssembly port of the engine behind the classic 3D first-person shooter *DOOM*, playable directly in your browser.
 
-[Run Dwasm in your browser here](https://gmh-code.github.io/dwasm/).
+[Run Dwasm in your browser here](https://gmh-code.github.io/dwasm/)
 
-Dwasm is based upon [PrBoom+](https://github.com/coelckers/prboom-plus) and [PrBoomX](https://github.com/JadingTsunami/prboomX).  Significant enhancements over the original engine include:
+Dwasm is based on [PrBoom+](https://github.com/coelckers/prboom-plus) and [PrBoomX](https://github.com/JadingTsunami/prboomX), with significant enhancements over the original engine:
+
+Quick Start
+-----------
+
+1. Grab a compatible IWAD (see [Compatible Games](#compatible-games) below — [Freedoom](https://freedoom.github.io/) is a free option).
+2. Head to the [live demo](https://gmh-code.github.io/dwasm/) and load your WAD file.
+3. Frag away.
+
+Features
+--------
 
 - Widescreen aspect ratios
 - Custom resolutions above the standard 320x200 (or 640x400)
@@ -27,6 +37,8 @@ IWAD Files
 ----------
 
 If you want to build this project, you need a base `.wad` file to run.  IWADs contain maps, textures, sprites, sounds, and more.
+
+<a name="compatible-games"></a>
 
 ### Compatible Games
 
